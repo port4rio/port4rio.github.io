@@ -149,6 +149,7 @@ def get_tdnet_pdfs(target_codes):
 def generate_ai_summary(request_contents):
     """
     優先モデルリストに沿ってAI要約を試行。
+    lite版モデルのみ思考レベルを LOW に指定し、3.7 / 3.8 はデフォルトのまま呼び出します。
     本日の上限(429)に達したモデルは即座にブラックリスト化し、0秒で次モデルへフォールバックします。
     """
     for current_model_name in MODEL_PRIORITY_LIST:
@@ -156,14 +157,26 @@ def generate_ai_summary(request_contents):
         if current_model_name in EXHAUSTED_MODELS:
             continue
 
-        print(f"  🤖 試行中モデル: [{current_model_name}]")
+        # lite版のみ思考レベルを LOW に設定（それ以外は未指定）
+        gen_config = None
+        if 'lite' in current_model_name:
+            gen_config = types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(
+                    thinking_level=types.ThinkingLevel.LOW
+                )
+            )
+            print(f"  🤖 試行中モデル: [{current_model_name}] (思考レベル: LOW)")
+        else:
+            print(f"  🤖 試行中モデル: [{current_model_name}] (思考レベル: デフォルト)")
+
         try:
             for attempt in range(2):
                 try:
                     # 新SDK（google.genai）のAPI呼び出し方式
                     response = client.models.generate_content(
                         model=current_model_name,
-                        contents=request_contents
+                        contents=request_contents,
+                        config=gen_config
                     )
                     if response and response.text:
                         return response.text.strip(), current_model_name
